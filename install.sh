@@ -23,7 +23,7 @@ BIN_DIR="$HOME/.local/bin"
 
 clear
 echo -e "${CYAN}================================================${NC}"
-echo -e "${CYAN}        DOWNLOADS ORGANIZER PRO INSTALLER       ${NC}"
+echo -e "${CYAN}      SCRIPT DOWNLOAD ORGANIZER INSTALLER       ${NC}"
 echo -e "${CYAN}================================================${NC}"
 echo ""
 
