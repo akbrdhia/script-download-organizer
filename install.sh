@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # Downloads Organizer Pro - Remote Installer
-# GitHub: akbrdhia/downloads-organizer
+# GitHub: akbrdhia/script-download-organizer
 
 set -e
 
-REPO_URL="https://github.com/akbrdhia/downloads-organizer"
+REPO_URL="https://github.com/akbrdhia/script-download-organizer"
 INSTALL_DIR="$HOME/.local/share/downloads-organizer"
 BIN_DIR="$HOME/.local/bin"
 

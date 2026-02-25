@@ -20,7 +20,7 @@ A powerful Python-based tool to automatically organize your Downloads folder wit
 Run this command in your terminal:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/akbrdhia/downloads-organizer/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/akbrdhia/script-download-organizer/main/install.sh | bash
 ```
 
 ## 🚀 Usage

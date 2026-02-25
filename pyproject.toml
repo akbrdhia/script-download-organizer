@@ -21,8 +21,8 @@ dependencies = [
 ]
 
 [project.urls]
-"Homepage" = "https://github.com/akbrdhia/downloads-organizer"
-"Bug Tracker" = "https://github.com/akbrdhia/downloads-organizer/issues"
+"Homepage" = "https://github.com/akbrdhia/script-download-organizer"
+"Bug Tracker" = "https://github.com/akbrdhia/script-download-organizer/issues"
 
 [project.scripts]
 organize = "downloads_organizer.cli:main"
