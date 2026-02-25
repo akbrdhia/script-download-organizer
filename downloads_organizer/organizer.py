@@ -2,6 +2,7 @@ import os
 import shutil
 import hashlib
 import json
+import click
 from pathlib import Path
 from datetime import datetime
 from collections import defaultdict
@@ -100,7 +101,7 @@ class Organizer:
                         target_dir.mkdir(parents=True, exist_ok=True)
                         shutil.move(str(f), str(dest))
                         session_moves.append({
-                            "original_name": f.name,
+                            "original_name": str(f.relative_to(self.dl_path)),
                             "new_path": str(dest.relative_to(self.dl_path)),
                             "label": label
                         })
@@ -134,13 +135,11 @@ class Organizer:
         total_size = sum(f.stat().st_size for f in files)
         self.console.print(f"[bold red]Found {len(files)} duplicate files ({self.get_size_format(total_size)}).[/bold red]")
         
-        import click
         if click.confirm(f"Are you sure you want to PERMANENTLY DELETE these files?", default=False):
-            with track(files, description="Deleting...") as progress:
-                for f in progress:
-                    try:
-                        f.unlink()
-                    except: pass
+            for f in track(files, description="Deleting..."):
+                try:
+                    f.unlink()
+                except: pass
             self.console.print("[bold green]Cleanup complete! Space reclaimed.[/bold green]")
         else:
             self.console.print("[yellow]Cleanup cancelled.[/yellow]")
@@ -177,7 +176,8 @@ class Organizer:
         table.add_column("Size", justify="right", style="magenta")
 
         found_any = False
-        for cat in sorted(list(categories.keys()) + ["Miscellaneous", "Duplicates"]):
+        extra_cats = ["Miscellaneous", "Duplicates", "Archive"]
+        for cat in sorted(list(categories.keys()) + extra_cats):
             p = self.dl_path / cat
             if p.exists():
                 # Faster size calculation
@@ -199,3 +199,141 @@ class Organizer:
         history.append({"timestamp": datetime.now().isoformat(), "moves": moves})
         with open(self.log_path, 'w') as f:
             json.dump(history[-10:], f, indent=4)
+
+    def show_insights(self):
+        """Analyze storage and show top files."""
+        self.console.print("\n[bold blue]>>> ANALYZING STORAGE INSIGHTS...[/bold blue]")
+        
+        all_files = []
+        for p in self.dl_path.rglob('*'):
+            if p.is_file() and not p.name.startswith('.') and ".organizer" not in p.parts:
+                try:
+                    all_files.append({
+                        "name": p.name,
+                        "size": p.stat().st_size,
+                        "path": p.relative_to(self.dl_path)
+                    })
+                except: pass
+
+        if not all_files:
+            self.console.print("[yellow]No files found to analyze.[/yellow]")
+            return
+
+        total_size = sum(f['size'] for f in all_files)
+        
+        # Table 1: General Stats
+        stats_table = Table(title="General Statistics")
+        stats_table.add_column("Metric", style="cyan")
+        stats_table.add_column("Value", style="magenta")
+        stats_table.add_row("Total Files Found", str(len(all_files)))
+        stats_table.add_row("Total Space Used", self.get_size_format(total_size))
+        self.console.print(stats_table)
+
+        # Table 2: Top 10 Largest Files
+        top_files = sorted(all_files, key=lambda x: x['size'], reverse=True)[:10]
+        file_table = Table(title="Top 10 Largest Files")
+        file_table.add_column("Rank", justify="center")
+        file_table.add_column("File Name", style="green")
+        file_table.add_column("Size", justify="right", style="magenta")
+        file_table.add_column("Location", style="dim")
+
+        for i, f in enumerate(top_files, 1):
+            file_table.add_row(
+                str(i),
+                f['name'][:40],
+                self.get_size_format(f['size']),
+                str(f['path'].parent)
+            )
+        self.console.print(file_table)
+
+    def archive_old_files(self, days=30):
+        """Move files older than X days to an Archive folder."""
+        self.console.print(f"\n[bold blue]>>> SCANNING FOR FILES OLDER THAN {days} DAYS...[/bold blue]")
+        
+        archive_path = self.dl_path / "Archive"
+        now = datetime.now().timestamp()
+        seconds_threshold = days * 24 * 60 * 60
+        
+        files_to_archive = []
+        # We only archive files in the root downloads folder or categorized folders, 
+        # but NOT files already in Archive or history.
+        for p in self.dl_path.rglob('*'):
+            if p.is_file() and not p.name.startswith('.') and "Archive" not in p.parts and ".organizer" not in p.parts:
+                try:
+                    file_age = now - p.stat().st_mtime
+                    if file_age > seconds_threshold:
+                        files_to_archive.append(p)
+                except: pass
+
+        if not files_to_archive:
+            self.console.print(f"[yellow]No files older than {days} days found.[/yellow]")
+            return
+
+        self.console.print(f"[yellow]Found {len(files_to_archive)} files to archive.[/yellow]")
+        if not click.confirm(f"Move these files to '{archive_path.name}/'?"):
+            return
+
+        session_moves = []
+        for f in track(files_to_archive, description="Archiving..."):
+            try:
+                # Keep original category structure inside Archive if possible
+                rel_path = f.relative_to(self.dl_path)
+                dest = archive_path / rel_path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                
+                if dest.exists():
+                    dest = dest.parent / f"{f.stem}_{int(datetime.now().timestamp())}{f.suffix}"
+                
+                shutil.move(str(f), str(dest))
+                session_moves.append({
+                    "original_name": str(rel_path),
+                    "new_path": str(dest.relative_to(self.dl_path)),
+                    "label": "ARCHIVE"
+                })
+            except Exception as e:
+                self.console.print(f"[red]Error moving {f.name}: {e}[/red]")
+
+        if session_moves:
+            self._save_session(session_moves)
+            self.console.print(f"[bold green]Successfully archived {len(session_moves)} files.[/bold green]")
+
+    def get_status(self):
+        """Show the current state of the Downloads folder."""
+        ignored = self.config.get("ignored_names", [])
+        ignored_prefixes = self.config.get("ignored_prefixes", [])
+        
+        # Files in the root that need organizing
+        pending_files = [
+            f for f in self.dl_path.iterdir() 
+            if f.is_file() and f.name not in ignored 
+            and not any(f.name.lower().startswith(p) for p in ignored_prefixes)
+            and not f.name.startswith('.')
+        ]
+
+        self.console.print("\n[bold cyan]>>> DOWNLOADS STATUS[/bold cyan]")
+        
+        if not pending_files:
+            self.console.print("[green]Your Downloads folder is clean. Everything is organized![/green]")
+        else:
+            total_pending_size = sum(f.stat().st_size for f in pending_files)
+            self.console.print(f"[yellow]Found {len(pending_files)} files ({self.get_size_format(total_pending_size)}) in root folder.[/yellow]")
+            
+            # Show top 5 pending files
+            for f in sorted(pending_files, key=lambda x: x.stat().st_size, reverse=True)[:5]:
+                self.console.print(f"  [dim]• {f.name} ({self.get_size_format(f.stat().st_size)})[/dim]")
+            
+            if len(pending_files) > 5:
+                self.console.print(f"  [dim]... and {len(pending_files)-5} more.[/dim]")
+            
+            self.console.print("\n[dim]Run 'organize' or select option 1 to sort them.[/dim]")
+
+        # Show last session summary if exists
+        if self.log_path.exists():
+            try:
+                with open(self.log_path, 'r') as f:
+                    history = json.load(f)
+                    if history:
+                        last = history[-1]
+                        self.console.print(f"\n[bold]Last session:[/bold] {last['timestamp'][:16].replace('T', ' ')}")
+                        self.console.print(f"[dim]Moved {len(last['moves'])} files.[/dim]")
+            except: pass

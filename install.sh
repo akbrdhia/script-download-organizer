@@ -53,21 +53,26 @@ mkdir -p "$INSTALL_DIR"
 mkdir -p "$BIN_DIR"
 
 # 4. Clone or Download Source
-printf "${CYAN}  > ${NC}Syncing source files... "
+echo -e "${CYAN}  > ${NC}Syncing source files:"
 if [ -d ".git" ] && [ -f "pyproject.toml" ]; then
-    rsync -aq --exclude 'venv' --exclude '.organizer' ./ "$INSTALL_DIR/"
+    rsync -av --exclude 'venv' --exclude '.organizer' --exclude '.git' ./ "$INSTALL_DIR/" | grep -E '\.(py|json|sh|md|toml|txt)$' | while read -r file; do
+        printf "    ${DIM}→${NC} %-40s ${GREEN}OK${NC}\n" "$file"
+    done
 else
     if command -v git &> /dev/null; then
         if [ -d "$INSTALL_DIR/.git" ]; then
+            printf "    ${DIM}updating via git...${NC} "
             cd "$INSTALL_DIR" && git pull -q &> /dev/null
         else
+            printf "    ${DIM}cloning from github...${NC} "
             git clone -q "$REPO_URL" "$INSTALL_DIR" &> /dev/null
         fi
     else
+        printf "    ${DIM}downloading tarball...${NC} "
         curl -sSL "$REPO_URL/archive/refs/heads/main.tar.gz" | tar xz -C "$INSTALL_DIR" --strip-components=1 &> /dev/null
     fi
+    echo -e "${GREEN}DONE${NC}"
 fi
-echo -e "${GREEN}DONE${NC}"
 
 # 5. Setup Virtual Environment
 printf "${CYAN}  > ${NC}Setting up environment... "

@@ -48,7 +48,7 @@ class Reverter:
                 folders_to_check.add(current_pos.parent)
                 
                 if target_pos.exists() and current_pos != target_pos:
-                    target_pos = self.dl_path / f"restored_{target_pos.name}"
+                    target_pos = target_pos.parent / f"restored_{target_pos.name}"
                 
                 try:
                     shutil.move(str(current_pos), str(target_pos))

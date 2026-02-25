@@ -6,6 +6,7 @@ from rich.console import Console
 from rich.panel import Panel
 from .organizer import Organizer
 from .undo import Reverter
+from .utils import check_for_updates, get_version
 
 console = Console()
 
@@ -15,48 +16,67 @@ def cli(ctx):
     """🚀 Downloads Organizer Pro - Keep your folders clean with ease!"""
     if ctx.invoked_subcommand is None:
         org = Organizer()
+        version = get_version()
         while True:
             console.clear()
             console.print(Panel.fit(
-                "DOWNLOADS ORGANIZER PRO [dim]v1.0.0[/dim]\n"
+                f"DOWNLOADS ORGANIZER PRO [dim]v{version}[/dim]\n"
                 "[dim]Manage your downloads and reclaim space.[/dim]",
                 border_style="cyan"
             ))
             
             choices = {
-                "1": "Organize Now",
-                "2": "Simulate (Dry Run)",
-                "3": "Undo Last Action",
-                "4": "View History",
-                "5": "Cleanup Duplicates",
-                "6": "Edit Configuration",
-                "7": "Exit"
+                "1": "Run (Organize Files)",
+                "2": "Status (Check Folder)",
+                "3": "Dry Run (Simulate)",
+                "4": "Log (View History)",
+                "5": "Undo (Last Session)",
+                "6": "Clean (Remove Duplicates)",
+                "7": "Analyze (Storage Insights)",
+                "8": "Archive (Move Old Files)",
+                "9": "Config (Settings)",
+                "u": "Update (Check for Updates)",
+                "0": "Exit"
             }
             
             for key, value in choices.items():
-                console.print(f" [cyan]{key}[/cyan]. {value}")
+                if key == "u":
+                    console.print(f" [cyan]{key}[/cyan]. {value}")
+                else:
+                    console.print(f" [cyan]{key}[/cyan]. {value}")
             
-            choice = click.prompt("\nSelection", type=click.Choice(choices.keys()), default="1")
+            choice = click.prompt("\nSelection", type=click.Choice(list(choices.keys())), default="1")
             
             if choice == "1": ctx.invoke(run, dry_run=False)
-            elif choice == "2": ctx.invoke(run, dry_run=True)
-            elif choice == "3": ctx.invoke(undo)
-            elif choice == "4": org.view_history()
-            elif choice == "5": org.cleanup_duplicates()
-            elif choice == "6": ctx.invoke(config)
-            elif choice == "7": 
+            elif choice == "2": ctx.invoke(status)
+            elif choice == "3": ctx.invoke(run, dry_run=True)
+            elif choice == "4": ctx.invoke(log)
+            elif choice == "5": ctx.invoke(undo)
+            elif choice == "6": ctx.invoke(clean)
+            elif choice == "7": ctx.invoke(insights)
+            elif choice == "8":
+                days = click.prompt("Archive files older than how many days?", type=int, default=30)
+                ctx.invoke(archive, days=days)
+            elif choice == "9": ctx.invoke(config)
+            elif choice == "u": ctx.invoke(update)
+            elif choice == "0": 
                 console.print("[dim]Exiting...[/dim]")
                 break
             
-            if choice != "7":
+            if choice != "0":
                 click.pause("\nPress any key to return to menu...")
 
 @cli.command()
 @click.option('-d', '--dry-run', is_flag=True, help='Simulate the process without moving files.')
-@click.option('-p', '--path', type=click.Path(exists=True), help='Custom path to organize.')
+@click.option('-p', '--path', type=click.Path(exists=True), default=None, help='Custom path to organize.')
 def run(dry_run, path):
     """Sort files into organized folders."""
     Organizer(dl_path=path).run(dry_run=dry_run)
+
+@cli.command()
+def status():
+    """Show the current state of the Downloads folder."""
+    Organizer().get_status()
 
 @cli.command()
 def undo():
@@ -65,6 +85,60 @@ def undo():
         Reverter().undo()
     else:
         console.print("[yellow]Undo cancelled.[/yellow]")
+
+@cli.command()
+def log():
+    """Show organization history."""
+    Organizer().view_history()
+
+@cli.command()
+def clean():
+    """Delete files in Duplicates folder."""
+    Organizer().cleanup_duplicates()
+
+@cli.command()
+def insights():
+    """Analyze storage and show top files."""
+    Organizer().show_insights()
+
+@cli.command()
+@click.option('--days', default=30, help='Archive files older than this many days.')
+def archive(days):
+    """Move old files to Archive folder."""
+    Organizer().archive_old_files(days=days)
+
+@cli.command()
+def update():
+    """Check for updates and pull if available."""
+    console.print("[bold blue]>>> CHECKING FOR UPDATES...[/bold blue]")
+    status = check_for_updates()
+    
+    if status == "up_to_date":
+        console.print("[green]You are already using the latest version.[/green]")
+    elif status == "update_available":
+        if click.confirm("[yellow]A new update is available! Do you want to pull and sync everything?[/yellow]"):
+            try:
+                repo_path = Path(__file__).parent.parent
+                # 1. Pull code terbaru
+                subprocess.run(["git", "pull"], cwd=repo_path, check=True)
+                
+                # 2. Sync dependencies (Full Sync seperti install.sh)
+                console.print("[dim]Syncing dependencies...[/dim]")
+                # Mencari path venv/bin/pip relatif terhadap repo_path
+                pip_exe = repo_path / "venv" / "bin" / "pip"
+                if not pip_exe.exists(): # Fallback untuk windows
+                    pip_exe = repo_path / "venv" / "Scripts" / "pip.exe"
+                
+                if pip_exe.exists():
+                    subprocess.run([str(pip_exe), "install", "-e", "."], cwd=repo_path, check=True, capture_output=True)
+                
+                console.print("[bold green]Update & Sync successful! Please restart the application.[/bold green]")
+            except Exception as e:
+                console.print(f"[bold red]Update failed: {e}[/bold red]")
+    elif status == "not_a_git_repo":
+        console.print("[dim]Note: Application was not installed via Git. Cannot auto-update.[/dim]")
+    else:
+        console.print("[red]Could not connect to GitHub to check for updates.[/red]")
 
 @cli.command()
 def config():
@@ -77,17 +151,27 @@ def config():
         import shutil
         shutil.copy(default_config_path, user_config)
     
-    console.print(f"[bold green]Opening config:[/bold green] {user_config}")
+    console.print(f"[green]Config path:[/green] {user_config}")
     
-    if os.name == 'nt':
-        os.startfile(user_config)
-    elif os.path.exists('/usr/bin/open'):
-        subprocess.call(('open', user_config))
-    else:
-        try:
-            subprocess.call(('xdg-open', user_config))
-        except:
-            console.print(f"Please edit manually: {user_config}")
+    # Try to use system editor first
+    editor = os.environ.get('EDITOR') or os.environ.get('VISUAL')
+    
+    try:
+        if editor:
+            subprocess.call([editor, str(user_config)])
+        elif os.name == 'nt':
+            os.startfile(user_config)
+        elif os.path.exists('/usr/bin/nano'):
+            subprocess.call(['nano', str(user_config)])
+        else:
+            # Fallback to xdg-open/open but catch errors
+            if os.path.exists('/usr/bin/open'):
+                subprocess.call(['open', str(user_config)])
+            else:
+                subprocess.call(['xdg-open', str(user_config)], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    except Exception:
+        console.print(f"\n[yellow]Could not open editor automatically.[/yellow]")
+        console.print(f"Please edit manually: [bold]nano {user_config}[/bold]")
 
 @cli.command(name="help")
 @click.pass_context
