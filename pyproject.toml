@@ -20,12 +20,9 @@ dependencies = [
     "rich>=12.0.0",
 ]
 
-[project.urls]
-"Homepage" = "https://github.com/akbrdhia/script-download-organizer"
-"Bug Tracker" = "https://github.com/akbrdhia/script-download-organizer/issues"
-
 [project.scripts]
 organize = "downloads_organizer.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[project.urls]
+"Homepage" = "https://github.com/akbrdhia/script-download-organizer"
+"Bug Tracker" = "https://github.com/akbrdhia/script-download-organizer/issues"
