@@ -19,6 +19,32 @@ class Organizer:
         self.log_dir = self.dl_path / ".organizer"
         self.log_path = self.log_dir / "history.json"
         self.log_dir.mkdir(exist_ok=True)
+        self.max_depth = self.config.get("max_depth", 10)
+
+    def _get_files(self, current_path, current_depth=0):
+        """Recursively get files up to max_depth."""
+        if current_depth > self.max_depth:
+            return []
+
+        files = []
+        ignored = self.config.get("ignored_names", [])
+        ignored_prefixes = self.config.get("ignored_prefixes", [])
+        system_folders = ["Archive", "Duplicates", ".organizer", ".git", "venv", "__pycache__"]
+
+        try:
+            for item in current_path.iterdir():
+                if item.name.startswith('.') or item.name in ignored:
+                    continue
+                if any(item.name.lower().startswith(p) for p in ignored_prefixes):
+                    continue
+
+                if item.is_file():
+                    files.append(item)
+                elif item.is_dir() and item.name not in system_folders:
+                    files.extend(self._get_files(item, current_depth + 1))
+        except PermissionError:
+            pass
+        return files
 
     def get_file_hash(self, path):
         """MD5 Hash calculation with error handling."""
@@ -48,7 +74,7 @@ class Organizer:
             for ext in exts:
                 ext_to_cat[ext.lower()] = cat
 
-        # 1. Initial Scan
+        # 1. Initial Scan (Root folder only for Run)
         files = [
             f for f in self.dl_path.iterdir() 
             if f.is_file() and f.name not in ignored 
@@ -117,6 +143,97 @@ class Organizer:
         # 3. Final stats
         self._print_summary(categories)
         self.console.print(f"\n[bold green]Success: {status_text} completed.[/bold green]\n")
+
+    def scan_duplicates(self):
+        """Scan all folders and find duplicate files across the directory tree."""
+        self.console.print(f"\n[bold blue]>>> SCANNING FOR DUPLICATES (Depth: {self.max_depth})...[/bold blue]")
+        
+        files = self._get_files(self.dl_path)
+        if not files:
+            self.console.print("[yellow]No files found to scan.[/yellow]")
+            return
+
+        # Group by size first (fast)
+        size_groups = defaultdict(list)
+        for f in files:
+            try:
+                size_groups[f.stat().st_size].append(f)
+            except: pass
+            
+        duplicates = defaultdict(list)
+        potential_groups = [paths for paths in size_groups.values() if len(paths) > 1]
+        
+        if not potential_groups:
+            self.console.print("[green]No duplicates found![/green]")
+            return
+
+        with self.console.status("[bold green]Calculating hashes...") as status:
+            for paths in potential_groups:
+                hashes = defaultdict(list)
+                for p in paths:
+                    h = self.get_file_hash(p)
+                    if h:
+                        hashes[h].append(p)
+                
+                for h, p_list in hashes.items():
+                    if len(p_list) > 1:
+                        duplicates[h].extend(p_list)
+
+        if not duplicates:
+            self.console.print("[green]No duplicates found![/green]")
+            return
+
+        table = Table(title="Duplicate Files Found Across Folders")
+        table.add_column("File Name", style="cyan")
+        table.add_column("Size", justify="right", style="magenta")
+        table.add_column("Count", justify="center")
+        table.add_column("Locations", style="dim")
+
+        total_saved_space = 0
+        for h, paths in sorted(duplicates.items(), key=lambda x: x[1][0].stat().st_size, reverse=True):
+            size = paths[0].stat().st_size
+            total_saved_space += size * (len(paths) - 1)
+            
+            # Show relative paths
+            rel_paths = [str(p.relative_to(self.dl_path)) for p in paths]
+            table.add_row(
+                paths[0].name[:30],
+                self.get_size_format(size),
+                str(len(paths)),
+                "\n".join(rel_paths)
+            )
+
+        self.console.print(table)
+        self.console.print(f"\n[bold yellow]Total potential space to reclaim: {self.get_size_format(total_saved_space)}[/bold yellow]")
+        
+        if click.confirm("\nDo you want to move these duplicates to the 'Duplicates/' folder now?", default=False):
+            session_moves = []
+            duplicate_dir = self.dl_path / "Duplicates" / "scanned"
+            
+            for h, paths in track(duplicates.items(), description="Moving duplicates..."):
+                # We keep the first one (original) and move the rest
+                for f in paths[1:]:
+                    try:
+                        duplicate_dir.mkdir(parents=True, exist_ok=True)
+                        dest = duplicate_dir / f.name
+                        
+                        if dest.exists():
+                            dest = duplicate_dir / f"{f.stem}_{int(datetime.now().timestamp())}{f.suffix}"
+                        
+                        shutil.move(str(f), str(dest))
+                        session_moves.append({
+                            "original_name": str(f.relative_to(self.dl_path)),
+                            "new_path": str(dest.relative_to(self.dl_path)),
+                            "label": "DUPLICATE_SCAN"
+                        })
+                    except Exception as e:
+                        self.console.print(f"[red]Error moving {f.name}: {e}[/red]")
+            
+            if session_moves:
+                self._save_session(session_moves)
+                self.console.print(f"[bold green]Successfully moved {len(session_moves)} duplicate files.[/bold green]")
+        else:
+            self.console.print("[dim]Duplicates left in their original locations.[/dim]")
 
     def cleanup_duplicates(self):
         """Delete files in the Duplicates folder after confirmation."""
@@ -200,8 +317,8 @@ class Organizer:
         with open(self.log_path, 'w') as f:
             json.dump(history[-10:], f, indent=4)
 
-    def show_insights(self):
-        """Analyze storage and show top files."""
+    def show_insights(self, analysis_type="all"):
+        """Analyze storage and show detailed insights."""
         self.console.print("\n[bold blue]>>> ANALYZING STORAGE INSIGHTS...[/bold blue]")
         
         all_files = []
@@ -211,7 +328,9 @@ class Organizer:
                     all_files.append({
                         "name": p.name,
                         "size": p.stat().st_size,
-                        "path": p.relative_to(self.dl_path)
+                        "path": p.relative_to(self.dl_path),
+                        "suffix": p.suffix.lower() or "no-extension",
+                        "top_folder": p.relative_to(self.dl_path).parts[0] if len(p.relative_to(self.dl_path).parts) > 1 else "Root"
                     })
                 except: pass
 
@@ -222,29 +341,74 @@ class Organizer:
         total_size = sum(f['size'] for f in all_files)
         
         # Table 1: General Stats
-        stats_table = Table(title="General Statistics")
-        stats_table.add_column("Metric", style="cyan")
-        stats_table.add_column("Value", style="magenta")
-        stats_table.add_row("Total Files Found", str(len(all_files)))
-        stats_table.add_row("Total Space Used", self.get_size_format(total_size))
-        self.console.print(stats_table)
+        if analysis_type in ["all", "summary"]:
+            stats_table = Table(title="General Statistics")
+            stats_table.add_column("Metric", style="cyan")
+            stats_table.add_column("Value", style="magenta")
+            stats_table.add_row("Total Files Found", str(len(all_files)))
+            stats_table.add_row("Total Space Used", self.get_size_format(total_size))
+            self.console.print(stats_table)
 
         # Table 2: Top 10 Largest Files
-        top_files = sorted(all_files, key=lambda x: x['size'], reverse=True)[:10]
-        file_table = Table(title="Top 10 Largest Files")
-        file_table.add_column("Rank", justify="center")
-        file_table.add_column("File Name", style="green")
-        file_table.add_column("Size", justify="right", style="magenta")
-        file_table.add_column("Location", style="dim")
+        if analysis_type in ["all", "top"]:
+            top_files = sorted(all_files, key=lambda x: x['size'], reverse=True)[:10]
+            file_table = Table(title="Top 10 Largest Files")
+            file_table.add_column("Rank", justify="center")
+            file_table.add_column("File Name", style="green")
+            file_table.add_column("Size", justify="right", style="magenta")
+            file_table.add_column("Location", style="dim")
 
-        for i, f in enumerate(top_files, 1):
-            file_table.add_row(
-                str(i),
-                f['name'][:40],
-                self.get_size_format(f['size']),
-                str(f['path'].parent)
-            )
-        self.console.print(file_table)
+            for i, f in enumerate(top_files, 1):
+                file_table.add_row(
+                    str(i),
+                    f['name'][:40],
+                    self.get_size_format(f['size']),
+                    str(f['path'].parent)
+                )
+            self.console.print(file_table)
+
+        # Table 3: Size by Top Folder
+        if analysis_type in ["all", "folders"]:
+            folder_stats = defaultdict(lambda: {"size": 0, "count": 0})
+            for f in all_files:
+                folder_stats[f['top_folder']]["size"] += f['size']
+                folder_stats[f['top_folder']]["count"] += 1
+            
+            folder_table = Table(title="Storage Distribution by Folder")
+            folder_table.add_column("Folder", style="cyan")
+            folder_table.add_column("Files", justify="right")
+            folder_table.add_column("Total Size", justify="right", style="magenta")
+            folder_table.add_column("% Space", justify="right", style="dim")
+
+            for folder, data in sorted(folder_stats.items(), key=lambda x: x[1]['size'], reverse=True):
+                percent = (data['size'] / total_size) * 100 if total_size > 0 else 0
+                folder_table.add_row(
+                    folder,
+                    str(data['count']),
+                    self.get_size_format(data['size']),
+                    f"{percent:.1f}%"
+                )
+            self.console.print(folder_table)
+
+        # Table 4: Size by File Type
+        if analysis_type in ["all", "types"]:
+            type_stats = defaultdict(lambda: {"size": 0, "count": 0})
+            for f in all_files:
+                type_stats[f['suffix']]["size"] += f['size']
+                type_stats[f['suffix']]["count"] += 1
+            
+            type_table = Table(title="Storage Distribution by File Type")
+            type_table.add_column("Extension", style="cyan")
+            type_table.add_column("Files", justify="right")
+            type_table.add_column("Total Size", justify="right", style="magenta")
+
+            for ext, data in sorted(type_stats.items(), key=lambda x: x[1]['size'], reverse=True)[:15]:
+                type_table.add_row(
+                    ext,
+                    str(data['count']),
+                    self.get_size_format(data['size'])
+                )
+            self.console.print(type_table)
 
     def archive_old_files(self, days=30):
         """Move files older than X days to an Archive folder."""

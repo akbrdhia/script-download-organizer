@@ -11,5 +11,6 @@
         "install.bat", "run.bat", "undo.bat", "README.md", "LICENSE",
         "organize.log"
     ],
-    "ignored_prefixes": ["organize", "undo", "rapihin"]
+    "ignored_prefixes": ["organize", "undo", "rapihin"],
+    "max_depth": 10
 }

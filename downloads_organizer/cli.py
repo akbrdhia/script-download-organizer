@@ -20,8 +20,8 @@ def cli(ctx):
         while True:
             console.clear()
             console.print(Panel.fit(
-                f"DOWNLOADS ORGANIZER PRO [dim]v{version}[/dim]\n"
-                "[dim]Manage your downloads and reclaim space.[/dim]",
+                f"Script-Download-Organizer [dim]v{version}[/dim]\n"
+                "[dim]Manage your downloads folder and reclaim space.[/dim]",
                 border_style="cyan"
             ))
             
@@ -31,7 +31,7 @@ def cli(ctx):
                 "3": "Dry Run (Simulate)",
                 "4": "Log (View History)",
                 "5": "Undo (Last Session)",
-                "6": "Clean (Remove Duplicates)",
+                "6": "Duplicates (Scan/Clean)",
                 "7": "Analyze (Storage Insights)",
                 "8": "Archive (Move Old Files)",
                 "9": "Config (Settings)",
@@ -93,13 +93,39 @@ def log():
 
 @cli.command()
 def clean():
-    """Delete files in Duplicates folder."""
-    Organizer().cleanup_duplicates()
+    """Manage duplicate files."""
+    console.print("\n[bold cyan]Select Duplicate Management Option:[/bold cyan]")
+    console.print(" 1. Scan for Duplicates (Across Folders)")
+    console.print(" 2. Clean Duplicates (Delete Permanent)")
+    
+    choice = click.prompt("Selection", type=click.Choice(["1", "2"]), default="1")
+    
+    if choice == "1":
+        Organizer().scan_duplicates()
+    else:
+        Organizer().cleanup_duplicates()
 
 @cli.command()
 def insights():
-    """Analyze storage and show top files."""
-    Organizer().show_insights()
+    """Analyze storage with detailed insights."""
+    console.print("\n[bold cyan]Select Analysis Type:[/bold cyan]")
+    console.print(" 1. Top Largest Files")
+    console.print(" 2. Folder Size Distribution")
+    console.print(" 3. File Type Distribution")
+    console.print(" 4. Summary (Global)")
+    console.print(" 5. Full Report (Everything)")
+    
+    choice = click.prompt("Selection", type=click.Choice(["1", "2", "3", "4", "5"]), default="5")
+    
+    analysis_map = {
+        "1": "top",
+        "2": "folders",
+        "3": "types",
+        "4": "summary",
+        "5": "all"
+    }
+    
+    Organizer().show_insights(analysis_type=analysis_map[choice])
 
 @cli.command()
 @click.option('--days', default=30, help='Archive files older than this many days.')
