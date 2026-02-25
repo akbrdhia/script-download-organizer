@@ -17,7 +17,8 @@ def cli(ctx):
         # Tampilkan Menu Interaktif jika dijalankan tanpa argumen
         console.print(Panel.fit(
             "[bold blue]Downloads Organizer Pro[/bold blue] [dim]v1.0.0[/dim]\n"
-            "Select an option below or use [cyan]--help[/cyan] for commands.",
+            "Keep your Downloads folder clean by automatically sorting files\n"
+            "into categories (Documents, Media, etc.) and finding duplicates.",
             border_style="blue"
         ))
         

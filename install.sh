@@ -37,19 +37,18 @@ mkdir -p "$INSTALL_DIR" || { echo "❌ Failed to create $INSTALL_DIR"; pause; ex
 mkdir -p "$BIN_DIR" || { echo "❌ Failed to create $BIN_DIR"; pause; exit 1; }
 
 # 4. Clone or Download Source
-if [ -d ".git" ]; then
-    echo ">>> Current directory is a git repo. Syncing to $INSTALL_DIR..."
+if [ -d ".git" ] && [ -f "setup.py" ] || [ -f "pyproject.toml" ]; then
+    echo ">>> Local source detected. Syncing to $INSTALL_DIR..."
     rsync -av --exclude 'venv' --exclude '.organizer' ./ "$INSTALL_DIR/"
 else
+    echo ">>> Downloading source from GitHub..."
     if command -v git &> /dev/null; then
-        echo ">>> Cloning repository..."
         if [ -d "$INSTALL_DIR/.git" ]; then
             cd "$INSTALL_DIR" && git pull
         else
             git clone "$REPO_URL" "$INSTALL_DIR"
         fi
     else
-        echo ">>> Downloading source zip (Git not found)..."
         curl -sSL "$REPO_URL/archive/refs/heads/main.tar.gz" | tar xz -C "$INSTALL_DIR" --strip-components=1
     fi
 fi
