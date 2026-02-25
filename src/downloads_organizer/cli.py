@@ -74,10 +74,13 @@ def config():
     # Buka file sesuai OS
     if os.name == 'nt':  # Windows
         os.startfile(user_config)
-    elif os.uname().sysname == 'Darwin':  # macOS
+    elif os.path.exists('/usr/bin/open'):  # macOS
         subprocess.call(('open', user_config))
-    else:  # Linux
-        subprocess.call(('xdg-open', user_config))
+    else:  # Linux (atau sistem lain dengan xdg-open)
+        try:
+            subprocess.call(('xdg-open', user_config))
+        except FileNotFoundError:
+            console.print(f"[red]Could not open editor automatically. Please edit manually:[/red] {user_config}")
 
 def main():
     cli()
