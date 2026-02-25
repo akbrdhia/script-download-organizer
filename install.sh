@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Ganti ini sama URL GitHub lu nanti kalo udah di-upload
+# Configuration - Replace with your details after pushing to GitHub
 GITHUB_USER="your-username"
 REPO_NAME="downloads-organizer"
 BRANCH="main"
@@ -9,40 +9,44 @@ RAW_URL="https://raw.githubusercontent.com/$GITHUB_USER/$REPO_NAME/$BRANCH"
 DL_PATH="$HOME/Downloads"
 ORG_DIR="$DL_PATH/.organizer"
 
-echo "🚀 Memulai Instalasi Downloads Organizer Pro..."
+echo "-----------------------------------------------------"
+echo "🚀 Downloads Organizer Pro - Standalone Setup"
+echo "-----------------------------------------------------"
 
-# 1. Bikin folder tersembunyi
+# 1. Create directory structure
 mkdir -p "$ORG_DIR"
 
-# 2. Download otaknya (kalo dijalanin via curl)
-echo "📥 Mendownload komponen..."
+# 2. Download core components
+echo ">>> Downloading core modules..."
 curl -s -o "$ORG_DIR/organize.py" "$RAW_URL/src/organize.py"
 curl -s -o "$ORG_DIR/undo.py" "$RAW_URL/src/undo.py"
 
-# 3. Bikin Launchers di folder Downloads
-echo "📂 Membuat tombol rapihin..."
+# 3. Create Launchers
+echo ">>> Generating executable launchers..."
 
-cat <<EOF > "$DL_PATH/rapihin.sh"
+cat <<EOF > "$DL_PATH/organize.sh"
 #!/bin/bash
 python3 "$ORG_DIR/organize.py"
 echo ""
-read -n 1 -s -r -p "Selesai! Tekan apa aja buat tutup..."
+read -n 1 -s -r -p "Process completed. Press any key to exit..."
 echo ""
 EOF
 
-cat <<EOF > "$DL_PATH/undo_rapihin.sh"
+cat <<EOF > "$DL_PATH/undo_last.sh"
 #!/bin/bash
 python3 "$ORG_DIR/undo.py"
 echo ""
-read -n 1 -s -r -p "Undo Selesai! Tekan apa aja buat tutup..."
+read -n 1 -s -r -p "Rollback completed. Press any key to exit..."
 echo ""
 EOF
 
-# 4. Set Permissions
-chmod +x "$DL_PATH/rapihin.sh" "$DL_PATH/undo_rapihin.sh" "$ORG_DIR/organize.py" "$ORG_DIR/undo.py"
+# 4. Finalize permissions
+chmod +x "$DL_PATH/organize.sh" "$DL_PATH/undo_last.sh" "$ORG_DIR/organize.py" "$ORG_DIR/undo.py"
 
-echo "✅ Instalasi Selesai!"
-echo "✨ Sekarang folder Downloads lu punya tombol 'rapihin.sh' dan 'undo_rapihin.sh'."
-echo "🔥 Menjalankan perapihan pertama kali..."
+echo "✅ Setup successful."
+echo "✨ Launchers created: 'organize.sh' and 'undo_last.sh' in your Downloads folder."
+echo "-----------------------------------------------------"
+echo ">>> Running initial optimization..."
+echo ""
 
 python3 "$ORG_DIR/organize.py"
