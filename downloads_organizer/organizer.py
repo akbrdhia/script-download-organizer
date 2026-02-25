@@ -135,13 +135,55 @@ class Organizer:
         if found_any:
             self.console.print(table)
 
-    def _save_session(self, moves):
-        history = []
-        if self.log_path.exists():
-            try:
-                with open(self.log_path, 'r') as f:
-                    history = json.load(f)
-            except: pass
-        history.append({"timestamp": datetime.now().isoformat(), "moves": moves})
-        with open(self.log_path, 'w') as f:
-            json.dump(history[-10:], f, indent=4)
+    def cleanup_duplicates(self):
+        """Delete files in the Duplicates folder after confirmation."""
+        dup_path = self.dl_path / "Duplicates"
+        if not dup_path.exists():
+            self.console.print("[yellow]No Duplicates folder found.[/yellow]")
+            return
+
+        files = list(dup_path.rglob("*"))
+        files = [f for f in files if f.is_file()]
+        
+        if not files:
+            self.console.print("[yellow]Duplicates folder is empty.[/yellow]")
+            return
+
+        total_size = sum(f.stat().st_size for f in files)
+        self.console.print(f"[bold red]Found {len(files)} duplicate files ({self.get_size_format(total_size)}).[/bold red]")
+        
+        if click.confirm(f"Are you sure you want to PERMANENTLY DELETE these files?", default=False):
+            with track(files, description="Deleting...") as progress:
+                for f in progress:
+                    try:
+                        f.unlink()
+                    except: pass
+            self.console.print("[bold green]Cleanup complete! Space reclaimed.[/bold green]")
+        else:
+            self.console.print("[yellow]Cleanup cancelled.[/yellow]")
+
+    def view_history(self):
+        """Show the last 10 organization sessions."""
+        if not self.log_path.exists():
+            self.console.print("[yellow]No history found.[/yellow]")
+            return
+
+        try:
+            with open(self.log_path, 'r') as f:
+                history = json.load(f)
+        except:
+            self.console.print("[red]Error reading history.[/red]")
+            return
+
+        table = Table(title="Organization History")
+        table.add_column("Time", style="cyan")
+        table.add_column("Files", justify="right")
+        table.add_column("Status", style="green")
+
+        for session in reversed(history):
+            table.add_row(
+                session.get("timestamp", "N/A")[:16].replace("T", " "),
+                str(len(session.get("moves", []))),
+                "Completed"
+            )
+        self.console.print(table)
