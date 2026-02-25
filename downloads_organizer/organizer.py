@@ -8,32 +8,16 @@ from collections import defaultdict
 from rich.console import Console
 from rich.table import Table
 from rich.progress import track
+from .utils import get_default_downloads_path, load_config
 
 class Organizer:
     def __init__(self, dl_path=None):
         self.console = Console()
-        self.dl_path = Path(dl_path) if dl_path else self._get_default_downloads_path()
-        self.config = self._load_config()
+        self.dl_path = Path(dl_path) if dl_path else get_default_downloads_path()
+        self.config = load_config()
         self.log_dir = self.dl_path / ".organizer"
         self.log_path = self.log_dir / "history.json"
         self.log_dir.mkdir(exist_ok=True)
-
-    def _get_default_downloads_path(self):
-        path = Path(os.environ.get('USERPROFILE', Path.home())) / "Downloads"
-        return path if path.exists() else Path.home() / "Downloads"
-
-    def _load_config(self):
-        # Prefer user-specific config if it exists, otherwise use default
-        user_config = Path.home() / ".config" / "downloads-organizer" / "config.json"
-        if user_config.exists():
-            with open(user_config, 'r') as f:
-                return json.load(f)
-        
-        default_config = Path(__file__).parent / "config.json"
-        if default_config.exists():
-            with open(default_config, 'r') as f:
-                return json.load(f)
-        return {"categories": {}, "ignored_names": [], "ignored_prefixes": []}
 
     def get_file_hash(self, path):
         """MD5 Hash calculation with error handling."""
@@ -56,6 +40,12 @@ class Organizer:
         ignored = self.config.get("ignored_names", [])
         ignored_prefixes = self.config.get("ignored_prefixes", [])
         categories = self.config.get("categories", {})
+        
+        # Pre-process categories for O(1) lookup
+        ext_to_cat = {}
+        for cat, exts in categories.items():
+            for ext in exts:
+                ext_to_cat[ext.lower()] = cat
 
         # 1. Initial Scan
         files = [
@@ -72,7 +62,7 @@ class Organizer:
         status_text = "Simulating" if dry_run else "Organizing"
         self.console.print(f"[bold blue]>>> {status_text.upper()} DOWNLOADS...[/bold blue]\n")
         
-        # 2. Group by size for efficient duplicate detection (Lazy Hashing)
+        # 2. Group by size for efficient duplicate detection
         size_groups = defaultdict(list)
         for f in files:
             size_groups[f.stat().st_size].append(f)
@@ -82,9 +72,9 @@ class Organizer:
         
         for size, file_list in track(size_groups.items(), description="Processing..."):
             for f in sorted(file_list):
-                # Only hash if there's more than one file of the same size
+                # Optimization: Only hash if there's more than one file of the same size
                 f_hash = None
-                if len(file_list) > 1 or size > 0:
+                if len(file_list) > 1:
                     f_hash = self.get_file_hash(f)
                 
                 if f_hash and f_hash in seen_hashes:
@@ -92,17 +82,17 @@ class Organizer:
                     label = "DUPLICATE"
                 else:
                     if f_hash: seen_hashes[f_hash] = f.name
-                    main_cat = "Miscellaneous"
-                    for cat, exts in categories.items():
-                        if any(f.name.lower().endswith(e) for e in exts):
-                            main_cat = cat
-                            break
-                    sub_cat = f.suffix.lower().replace('.', '') or "no-extension"
+                    
+                    # Optimization: Use O(1) extension lookup
+                    ext = f.suffix.lower()
+                    main_cat = ext_to_cat.get(ext, "Miscellaneous")
+                    sub_cat = ext.replace('.', '') or "no-extension"
                     label = "OPTIMIZED"
 
                 target_dir = self.dl_path / main_cat / sub_cat
                 dest = target_dir / f.name
-                if dest.exists():
+                
+                if dest.exists() and not dry_run:
                     dest = target_dir / f"{f.stem}_{int(datetime.now().timestamp())}{f.suffix}"
 
                 try:
@@ -118,12 +108,12 @@ class Organizer:
                     color = "yellow" if label == "DUPLICATE" else "green"
                     self.console.print(f"  [{color}]✔[/{color}] {f.name[:40]:<40} -> {main_cat}/{sub_cat}")
                 except Exception as e:
-                    self.console.print(f"  [red]✘[/red] {f.name[:40]:<40} [bold red]ERROR: {str(e)[:20]}[/bold red]")
+                    self.console.print(f"  [red]✘[/red] {f.name[:40]:<40} [bold red]ERROR: {e}[/bold red]")
 
         if session_moves and not dry_run:
             self._save_session(session_moves)
 
-        # 3. Final stats with optimized size calculation
+        # 3. Final stats
         self._print_summary(categories)
         self.console.print(f"\n[bold green]Success: {status_text} completed.[/bold green]\n")
 

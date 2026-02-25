@@ -50,7 +50,10 @@ def run(dry_run, path):
 @cli.command()
 def undo():
     """Revert the last organization session."""
-    Reverter().undo()
+    if click.confirm("Are you sure you want to undo the last session?", default=False):
+        Reverter().undo()
+    else:
+        console.print("[yellow]Undo cancelled.[/yellow]")
 
 @cli.command()
 def config():

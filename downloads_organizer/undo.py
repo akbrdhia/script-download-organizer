@@ -4,15 +4,14 @@ import os
 from pathlib import Path
 from rich.console import Console
 
+from .utils import get_default_downloads_path
+
 class Reverter:
     def __init__(self, dl_path=None):
         self.console = Console()
-        self.dl_path = self._get_default_downloads_path() if dl_path is None else Path(dl_path)
-        self.log_path = self.dl_path / ".organizer" / "history.json"
-
-    def _get_default_downloads_path(self):
-        path = Path(os.environ.get('USERPROFILE', Path.home())) / "Downloads"
-        return path if path.exists() else Path.home() / "Downloads"
+        self.dl_path = Path(dl_path) if dl_path else get_default_downloads_path()
+        self.log_dir = self.dl_path / ".organizer"
+        self.log_path = self.log_dir / "history.json"
 
     def undo(self):
         if not self.log_path.exists():
@@ -68,16 +67,16 @@ class Reverter:
         self.console.print("\n[bold green]Rollback completed successfully.[/bold green]\n")
 
     def _cleanup_empty_folders(self, folders):
-        """Recursively remove empty folders created by the organizer."""
+        """Recursively remove empty folders created by the organizer, protecting the history folder."""
         for folder in sorted(list(folders), key=lambda x: len(str(x)), reverse=True):
             try:
                 # Check if it's empty and within our managed categories
                 if folder.exists() and folder.is_dir() and not any(folder.iterdir()):
-                    # Only remove if it's not the Downloads folder itself
-                    if folder != self.dl_path:
+                    # Protect Downloads and the history directory (.organizer)
+                    if folder != self.dl_path and folder != self.log_dir:
                         folder.rmdir()
                         # Also check parent
-                        if folder.parent != self.dl_path:
+                        if folder.parent != self.dl_path and folder.parent != self.log_dir:
                             self._cleanup_empty_folders([folder.parent])
             except Exception:
                 continue
