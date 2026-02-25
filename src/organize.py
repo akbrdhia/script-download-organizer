@@ -1,6 +1,7 @@
 import os
 import shutil
 import hashlib
+import platform
 from pathlib import Path
 from datetime import datetime
 
@@ -8,12 +9,14 @@ C = {'B': '\033[1m', 'G': '\033[32m', 'R': '\033[31m', 'Y': '\033[33m', 'M': '\0
 
 def get_file_hash(path):
     hasher = hashlib.md5()
-    with open(path, 'rb') as f:
-        buf = f.read(65536)
-        while len(buf) > 0:
-            hasher.update(buf)
+    try:
+        with open(path, 'rb') as f:
             buf = f.read(65536)
-    return hasher.hexdigest()
+            while len(buf) > 0:
+                hasher.update(buf)
+                buf = f.read(65536)
+        return hasher.hexdigest()
+    except: return None
 
 def get_size_format(b, factor=1024, suffix="B"):
     for unit in ["", "K", "M", "G", "T", "P"]:
@@ -24,14 +27,19 @@ def get_dir_size(path):
     return sum(f.stat().st_size for f in path.glob('**/*') if f.is_file())
 
 def run():
-    # Pake relative path biar bisa dipake siapa aja
-    dl_path = Path.home() / "Downloads"
-    # Log ditaruh di folder script biar bersih
+    # Detect Downloads folder on Windows, Linux, or macOS
+    if platform.system() == "Windows":
+        # Windows sometimes uses a localized name, but Path.home() / "Downloads" is standard
+        dl_path = Path(os.environ.get('USERPROFILE')) / "Downloads"
+    else:
+        dl_path = Path.home() / "Downloads"
+
     log_dir = dl_path / ".organizer"
     log_dir.mkdir(exist_ok=True)
     log_path = log_dir / "organize.log"
     
-    protected = ["rapihin.sh", "undo_rapihin.sh", "run.sh", "undo.sh"]
+    # Files to ignore (scripts and repo files)
+    protected = ["run.sh", "undo.sh", "install.sh", "install.bat", "run.bat", "undo.bat", "README.md", "LICENSE"]
     protected_prefixes = ["organize", "rapihin", "undo"]
 
     cats = {
@@ -46,27 +54,25 @@ def run():
         i for i in dl_path.iterdir() 
         if i.is_file() and i.name not in protected 
         and not any(i.name.startswith(p) for p in protected_prefixes)
+        and not i.name.startswith('.') # Ignore hidden files
     ]
     
     if not items:
-        print(f"{C['Y']}Nothing to organize.{C['E']}")
+        print(f"{C['Y']}Nothing to organize in {dl_path}.{C['E']}")
     else:
         seen_hashes = {}
-        print(f"{C['B']}>>> ORGANIZING DOWNLOADS...{C['E']}
-")
+        print(f"{C['B']}>>> ORGANIZING DOWNLOADS...{C['E']}\n")
         
         with open(log_path, "a") as log:
-            log.write(f"
---- SESSION_START: {datetime.now().strftime('%Y%m%d_%H%M%S')} ---
-")
+            log.write(f"\n--- SESSION_START: {datetime.now().strftime('%Y%m%d_%H%M%S')} ---\n")
             for i in sorted(items):
                 file_hash = get_file_hash(i)
                 
-                if file_hash in seen_hashes:
+                if file_hash and file_hash in seen_hashes:
                     target_dir = dl_path / "Duplicates"
                     log_prefix = "DUP"
                 else:
-                    seen_hashes[file_hash] = i.name
+                    if file_hash: seen_hashes[file_hash] = i.name
                     main_cat = "Misc"
                     for cat, exts in cats.items():
                         if any(i.name.lower().endswith(e) for e in exts):
@@ -83,18 +89,15 @@ def run():
 
                 try:
                     shutil.move(str(i), str(dest))
-                    log.write(f"{log_prefix}: {i.name} | {target_dir.relative_to(dl_path)}/{dest.name}
-")
-                    icon = f"{C['Y']}⚠{C['E']}" if log_prefix == "DUP" else f"{C['G']}✓{C['E']}"
+                    log.write(f"{log_prefix}: {i.name} | {target_dir.relative_to(dl_path)}/{dest.name}\n")
+                    icon = f"{C['Y']}!{C['E']}" if log_prefix == "DUP" else f"{C['G']}v{C['E']}"
                     print(f"  {icon} {i.name[:35]:<35} -> {target_dir.relative_to(dl_path)}")
                 except:
-                    print(f"  {C['R']}✗{C['E']} {i.name[:35]:<35} ERROR")
+                    print(f"  {C['R']}x{C['E']} {i.name[:35]:<35} ERROR")
 
-            log.write(f"--- SESSION_END ---
-")
+            log.write(f"--- SESSION_END ---\n")
 
-    print(f"
-{C['B']}SIZE REPORT:{C['E']}")
+    print(f"\n{C['B']}SIZE REPORT:{C['E']}")
     for folder in sorted(list(cats.keys()) + ["Misc", "Duplicates"]):
         p = dl_path / folder
         if p.exists():
@@ -102,9 +105,7 @@ def run():
             if size > 0:
                 print(f"  {folder:<12}: {C['M']}{get_size_format(size)}{C['E']}")
     
-    print(f"
-{C['B']}Done!{C['E']}
-")
+    print(f"\n{C['B']}Done!{C['E']}\n")
 
 if __name__ == "__main__":
     run()
