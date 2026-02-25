@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "downloads-organizer"
+version = "1.0.0"
+description = "A powerful Python-based tool to automatically organize your Downloads folder."
+readme = "README.md"
+authors = [{ name = "Akbar Dhia", email = "akbardhia19@gmail.com" }]
+license = { text = "MIT" }
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+requires-python = ">=3.8"
+dependencies = [
+    "click>=8.0.0",
+    "rich>=12.0.0",
+]
+
+[project.urls]
+"Homepage" = "https://github.com/akbrdhia/downloads-organizer"
+"Bug Tracker" = "https://github.com/akbrdhia/downloads-organizer/issues"
+
+[project.scripts]
+organize = "downloads_organizer.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

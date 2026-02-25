@@ -1,52 +1,67 @@
 #!/bin/bash
 
-# Configuration - Replace with your details after pushing to GitHub
-GITHUB_USER="your-username"
-REPO_NAME="downloads-organizer"
-BRANCH="main"
-RAW_URL="https://raw.githubusercontent.com/$GITHUB_USER/$REPO_NAME/$BRANCH"
+# Downloads Organizer Pro - Remote Installer
+# GitHub: akbrdhia/downloads-organizer
 
-DL_PATH="$HOME/Downloads"
-ORG_DIR="$DL_PATH/.organizer"
+set -e
 
-echo "-----------------------------------------------------"
-echo "🚀 Downloads Organizer Pro - Standalone Setup"
-echo "-----------------------------------------------------"
+REPO_URL="https://github.com/akbrdhia/downloads-organizer"
+INSTALL_DIR="$HOME/.local/share/downloads-organizer"
+BIN_DIR="$HOME/.local/bin"
 
-# 1. Create directory structure
-mkdir -p "$ORG_DIR"
+echo "------------------------------------------------"
+echo "🚀 Installing Downloads Organizer Pro..."
+echo "------------------------------------------------"
 
-# 2. Download core components
-echo ">>> Downloading core modules..."
-curl -s -o "$ORG_DIR/organize.py" "$RAW_URL/src/organize.py"
-curl -s -o "$ORG_DIR/undo.py" "$RAW_URL/src/undo.py"
+# 1. Check for Python
+if ! command -v python3 &> /dev/null; then
+    echo "❌ Error: Python3 is not installed."
+    exit 1
+fi
 
-# 3. Create Launchers
-echo ">>> Generating executable launchers..."
+# 2. Create directory structure
+mkdir -p "$INSTALL_DIR"
+mkdir -p "$BIN_DIR"
 
-cat <<EOF > "$DL_PATH/organize.sh"
+# 3. Clone or Download Source
+if command -v git &> /dev/null; then
+    echo ">>> Cloning repository..."
+    if [ -d "$INSTALL_DIR/.git" ]; then
+        cd "$INSTALL_DIR" && git pull
+    else
+        git clone "$REPO_URL" "$INSTALL_DIR"
+    fi
+else
+    echo ">>> Downloading source zip (Git not found)..."
+    curl -sSL "$REPO_URL/archive/refs/heads/main.tar.gz" | tar xz -C "$INSTALL_DIR" --strip-components=1
+fi
+
+# 4. Setup Virtual Environment
+echo ">>> Setting up virtual environment..."
+cd "$INSTALL_DIR"
+python3 -m venv venv
+./venv/bin/pip install --upgrade pip
+./venv/bin/pip install -e .
+
+# 5. Create executable wrapper
+echo ">>> Creating binary shortcut..."
+cat <<EOF > "$BIN_DIR/organize"
 #!/bin/bash
-python3 "$ORG_DIR/organize.py"
-echo ""
-read -n 1 -s -r -p "Process completed. Press any key to exit..."
-echo ""
+"$INSTALL_DIR/venv/bin/organize" "\$@"
 EOF
+chmod +x "$BIN_DIR/organize"
 
-cat <<EOF > "$DL_PATH/undo_last.sh"
-#!/bin/bash
-python3 "$ORG_DIR/undo.py"
+# 6. Final Instructions
+echo "------------------------------------------------"
+echo "✅ Installation Successful!"
+echo "------------------------------------------------"
 echo ""
-read -n 1 -s -r -p "Rollback completed. Press any key to exit..."
+echo "You can now run the app by typing: organize"
 echo ""
-EOF
-
-# 4. Finalize permissions
-chmod +x "$DL_PATH/organize.sh" "$DL_PATH/undo_last.sh" "$ORG_DIR/organize.py" "$ORG_DIR/undo.py"
-
-echo "✅ Setup successful."
-echo "✨ Launchers created: 'organize.sh' and 'undo_last.sh' in your Downloads folder."
-echo "-----------------------------------------------------"
-echo ">>> Running initial optimization..."
-echo ""
-
-python3 "$ORG_DIR/organize.py"
+# Check if BIN_DIR is in PATH
+if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
+    echo "⚠️  Note: You need to add $BIN_DIR to your PATH."
+    echo "   Add this to your .bashrc or .zshrc:"
+    echo "   export PATH=\"\$HOME/.local/bin:\$PATH\""
+fi
+echo "------------------------------------------------"

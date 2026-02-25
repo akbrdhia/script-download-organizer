@@ -1,0 +1,15 @@
+{
+    "categories": {
+        "Documents": [".pdf", ".docx", ".xlsx", ".csv", ".ods", ".pptx", ".doc", ".txt", ".rtf"],
+        "Media": [".png", ".jpg", ".jpeg", ".ico", ".svg", ".gif", ".webp", ".mp4", ".mkv", ".mov", ".wav", ".mp3"],
+        "Software": [".deb", ".zip", ".AppImage", ".iso", ".exe", ".msi", ".tar.gz", ".xz", ".7z", ".rar"],
+        "Developer": [".sql", ".json", ".sh", ".md", ".env", ".py", ".js", ".ts", ".html", ".css", ".go", ".rs"],
+        "System": [".postman_collection.json", ".postman_environment.json", ".ovpn", ".crt", ".key"]
+    },
+    "ignored_names": [
+        "organize.py", "undo.py", "run.sh", "undo.sh", "install.sh", 
+        "install.bat", "run.bat", "undo.bat", "README.md", "LICENSE",
+        "organize.log"
+    ],
+    "ignored_prefixes": ["organize", "undo", "rapihin"]
+}

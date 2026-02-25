@@ -11,25 +11,27 @@ A powerful Python-based tool to automatically organize your Downloads folder int
 -   **Size Reporting**: Provides a summary of storage usage per category.
 -   **Clean UI**: Minimalist terminal output with color-coded status.
 
-## 🚀 Installation & Usage
+# 🚀 Downloads Organizer Pro
 
-1. Clone this repository to your `Downloads` folder (or anywhere you like).
-2. Make the scripts executable:
-   ```bash
-   chmod +x run.sh undo.sh
-   ```
-3. Run the organizer:
-   ```bash
-   ./run.sh
-   ```
-4. Need to revert? Just run:
-   ```bash
-   ./undo.sh
-   ```
+A powerful Python-based tool to automatically organize your Downloads folder with a professional CLI and interactive menu.
 
-## 🛠️ Configuration
+## ✨ Quick Install
 
-You can customize the categories and extensions in `src/organize.py`.
+Run this command in your terminal:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/akbrdhia/downloads-organizer/main/install.sh | bash
+```
+
+## 🚀 Usage
+
+Simply type `organize` in your terminal to open the interactive menu.
+
+Alternatively, use the CLI directly:
+- `organize run`: Sort files now.
+- `organize run --dry-run`: See what would happen.
+- `organize undo`: Revert the last session.
+- `organize config`: Edit your categories.
 
 ## 📜 License
 
