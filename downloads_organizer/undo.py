@@ -1,10 +1,10 @@
 import json
 import shutil
-import os
 from pathlib import Path
 from rich.console import Console
 
 from .utils import get_default_downloads_path
+
 
 class Reverter:
     def __init__(self, dl_path=None):
@@ -40,16 +40,16 @@ class Reverter:
         for move in reversed(moves):
             orig_name = move["original_name"]
             current_rel_path = move["new_path"]
-            
+
             current_pos = self.dl_path / current_rel_path
             target_pos = self.dl_path / orig_name
-            
+
             if current_pos.exists():
                 folders_to_check.add(current_pos.parent)
-                
+
                 if target_pos.exists() and current_pos != target_pos:
                     target_pos = target_pos.parent / f"restored_{target_pos.name}"
-                
+
                 try:
                     shutil.move(str(current_pos), str(target_pos))
                     self.console.print(f"  [green]←[/green] {current_rel_path[:35]:<35} [dim]-> RECOVERED[/dim]")
@@ -81,8 +81,10 @@ class Reverter:
             except Exception:
                 continue
 
+
 def main():
     Reverter().undo()
+
 
 if __name__ == "__main__":
     main()
