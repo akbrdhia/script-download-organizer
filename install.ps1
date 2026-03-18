@@ -13,7 +13,12 @@ Write-Host "================================================" -ForegroundColor C
 
 # 1. Check Python
 Write-Host "  > Checking Python..." -NoNewline
-if (!(Get-Command python -ErrorAction SilentlyContinue)) {
+try {
+    $pythonCheck = & python --version 2>&1
+    if ($LASTEXITCODE -ne 0 -or $pythonCheck -match "was not found") {
+        throw "Python not found"
+    }
+} catch {
     Write-Host " FAILED" -ForegroundColor Red
     Write-Host "    Error: Python is not installed or not in PATH."
     exit
