@@ -13,12 +13,33 @@ Write-Host "================================================" -ForegroundColor C
 
 # 1. Check Python
 Write-Host "  > Checking Python..." -NoNewline
-if (!(Get-Command python -ErrorAction SilentlyContinue)) {
+$pythonCmd = "python"
+$pythonVersion = ""
+$pythonFound = $false
+try {
+    $pythonVersion = & $pythonCmd --version 2>&1
+    if ($LASTEXITCODE -eq 0 -and "$pythonVersion" -notmatch "was not found") {
+        $pythonFound = $true
+    }
+} catch {}
+
+if (-not $pythonFound) {
+    $pythonCmd = "py"
+    $pythonVersion = ""
+    try {
+        $pythonVersion = & $pythonCmd --version 2>&1
+        if ($LASTEXITCODE -eq 0 -and "$pythonVersion" -notmatch "was not found") {
+            $pythonFound = $true
+        }
+    } catch {}
+}
+
+if (-not $pythonFound) {
     Write-Host " FAILED" -ForegroundColor Red
     Write-Host "    Error: Python is not installed or not in PATH."
     exit
 }
-Write-Host " OK" -ForegroundColor Green
+Write-Host " OK ($pythonVersion)" -ForegroundColor Green
 
 # 2. Setup Directories
 if (!(Test-Path $installDir)) { New-Item -ItemType Directory -Path $installDir | Out-Null }
@@ -35,7 +56,12 @@ Write-Host " DONE" -ForegroundColor Green
 # 4. Setup Virtual Environment
 Write-Host "  > Setting up environment (this may take a minute)..." -NoNewline
 Set-Location $installDir
-python -m venv venv
+& $pythonCmd -m venv venv
+if (!(Test-Path "$installDir\venv\Scripts\python.exe")) {
+    Write-Host " FAILED" -ForegroundColor Red
+    Write-Host "    Error: Failed to create virtual environment."
+    exit
+}
 & "$installDir\venv\Scripts\python.exe" -m pip install --upgrade pip | Out-Null
 & "$installDir\venv\Scripts\python.exe" -m pip install -e . | Out-Null
 Write-Host " DONE" -ForegroundColor Green
