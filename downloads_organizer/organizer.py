@@ -1,4 +1,3 @@
-import os
 import shutil
 import hashlib
 import json
@@ -10,6 +9,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.progress import track
 from .utils import get_default_downloads_path, load_config
+
 
 class Organizer:
     def __init__(self, dl_path=None):
@@ -59,7 +59,8 @@ class Organizer:
 
     def get_size_format(self, b):
         for unit in ["B", "KB", "MB", "GB", "TB"]:
-            if b < 1024: return f"{b:.2f} {unit}"
+            if b < 1024:
+                return f"{b:.2f} {unit}"
             b /= 1024
         return f"{b:.2f} PB"
 
@@ -67,7 +68,7 @@ class Organizer:
         ignored = self.config.get("ignored_names", [])
         ignored_prefixes = self.config.get("ignored_prefixes", [])
         categories = self.config.get("categories", {})
-        
+
         # Pre-process categories for O(1) lookup
         ext_to_cat = {}
         for cat, exts in categories.items():
@@ -76,19 +77,19 @@ class Organizer:
 
         # 1. Initial Scan (Root folder only for Run)
         files = [
-            f for f in self.dl_path.iterdir() 
-            if f.is_file() and f.name not in ignored 
+            f for f in self.dl_path.iterdir()
+            if f.is_file() and f.name not in ignored
             and not any(f.name.lower().startswith(p) for p in ignored_prefixes)
             and not f.name.startswith('.')
         ]
-        
+
         if not files:
             self.console.print("[yellow]>>> Downloads folder is already clean.[/yellow]")
             return
 
         status_text = "Simulating" if dry_run else "Organizing"
         self.console.print(f"[bold blue]>>> {status_text.upper()} DOWNLOADS...[/bold blue]\n")
-        
+
         # 2. Group by size for efficient duplicate detection
         size_groups = defaultdict(list)
         for f in files:
@@ -96,20 +97,21 @@ class Organizer:
 
         session_moves = []
         seen_hashes = {}
-        
+
         for size, file_list in track(size_groups.items(), description="Processing..."):
             for f in sorted(file_list):
                 # Optimization: Only hash if there's more than one file of the same size
                 f_hash = None
                 if len(file_list) > 1:
                     f_hash = self.get_file_hash(f)
-                
+
                 if f_hash and f_hash in seen_hashes:
                     main_cat, sub_cat = "Duplicates", "md5_match"
                     label = "DUPLICATE"
                 else:
-                    if f_hash: seen_hashes[f_hash] = f.name
-                    
+                    if f_hash:
+                        seen_hashes[f_hash] = f.name
+
                     # Optimization: Use O(1) extension lookup
                     ext = f.suffix.lower()
                     main_cat = ext_to_cat.get(ext, "Miscellaneous")
@@ -118,7 +120,7 @@ class Organizer:
 
                 target_dir = self.dl_path / main_cat / sub_cat
                 dest = target_dir / f.name
-                
+
                 if dest.exists() and not dry_run:
                     dest = target_dir / f"{f.stem}_{int(datetime.now().timestamp())}{f.suffix}"
 
@@ -131,7 +133,7 @@ class Organizer:
                             "new_path": str(dest.relative_to(self.dl_path)),
                             "label": label
                         })
-                    
+
                     color = "yellow" if label == "DUPLICATE" else "green"
                     self.console.print(f"  [{color}]✔[/{color}] {f.name[:40]:<40} -> {main_cat}/{sub_cat}")
                 except Exception as e:
@@ -147,7 +149,7 @@ class Organizer:
     def scan_duplicates(self):
         """Scan all folders and find duplicate files across the directory tree."""
         self.console.print(f"\n[bold blue]>>> SCANNING FOR DUPLICATES (Depth: {self.max_depth})...[/bold blue]")
-        
+
         files = self._get_files(self.dl_path)
         if not files:
             self.console.print("[yellow]No files found to scan.[/yellow]")
@@ -158,23 +160,24 @@ class Organizer:
         for f in files:
             try:
                 size_groups[f.stat().st_size].append(f)
-            except: pass
-            
+            except BaseException:
+                pass
+
         duplicates = defaultdict(list)
         potential_groups = [paths for paths in size_groups.values() if len(paths) > 1]
-        
+
         if not potential_groups:
             self.console.print("[green]No duplicates found![/green]")
             return
 
-        with self.console.status("[bold green]Calculating hashes...") as status:
+        with self.console.status("[bold green]Calculating hashes..."):
             for paths in potential_groups:
                 hashes = defaultdict(list)
                 for p in paths:
                     h = self.get_file_hash(p)
                     if h:
                         hashes[h].append(p)
-                
+
                 for h, p_list in hashes.items():
                     if len(p_list) > 1:
                         duplicates[h].extend(p_list)
@@ -193,7 +196,7 @@ class Organizer:
         for h, paths in sorted(duplicates.items(), key=lambda x: x[1][0].stat().st_size, reverse=True):
             size = paths[0].stat().st_size
             total_saved_space += size * (len(paths) - 1)
-            
+
             # Show relative paths
             rel_paths = [str(p.relative_to(self.dl_path)) for p in paths]
             table.add_row(
@@ -205,21 +208,21 @@ class Organizer:
 
         self.console.print(table)
         self.console.print(f"\n[bold yellow]Total potential space to reclaim: {self.get_size_format(total_saved_space)}[/bold yellow]")
-        
+
         if click.confirm("\nDo you want to move these duplicates to the 'Duplicates/' folder now?", default=False):
             session_moves = []
             duplicate_dir = self.dl_path / "Duplicates" / "scanned"
-            
+
             for h, paths in track(duplicates.items(), description="Moving duplicates..."):
                 # We keep the first one (original) and move the rest
                 for f in paths[1:]:
                     try:
                         duplicate_dir.mkdir(parents=True, exist_ok=True)
                         dest = duplicate_dir / f.name
-                        
+
                         if dest.exists():
                             dest = duplicate_dir / f"{f.stem}_{int(datetime.now().timestamp())}{f.suffix}"
-                        
+
                         shutil.move(str(f), str(dest))
                         session_moves.append({
                             "original_name": str(f.relative_to(self.dl_path)),
@@ -228,7 +231,7 @@ class Organizer:
                         })
                     except Exception as e:
                         self.console.print(f"[red]Error moving {f.name}: {e}[/red]")
-            
+
             if session_moves:
                 self._save_session(session_moves)
                 self.console.print(f"[bold green]Successfully moved {len(session_moves)} duplicate files.[/bold green]")
@@ -244,19 +247,20 @@ class Organizer:
 
         files = list(dup_path.rglob("*"))
         files = [f for f in files if f.is_file()]
-        
+
         if not files:
             self.console.print("[yellow]Duplicates folder is empty.[/yellow]")
             return
 
         total_size = sum(f.stat().st_size for f in files)
         self.console.print(f"[bold red]Found {len(files)} duplicate files ({self.get_size_format(total_size)}).[/bold red]")
-        
-        if click.confirm(f"Are you sure you want to PERMANENTLY DELETE these files?", default=False):
+
+        if click.confirm("Are you sure you want to PERMANENTLY DELETE these files?", default=False):
             for f in track(files, description="Deleting..."):
                 try:
                     f.unlink()
-                except: pass
+                except BaseException:
+                    pass
             self.console.print("[bold green]Cleanup complete! Space reclaimed.[/bold green]")
         else:
             self.console.print("[yellow]Cleanup cancelled.[/yellow]")
@@ -270,7 +274,7 @@ class Organizer:
         try:
             with open(self.log_path, 'r') as f:
                 history = json.load(f)
-        except:
+        except BaseException:
             self.console.print("[red]Error reading history.[/red]")
             return
 
@@ -302,7 +306,7 @@ class Organizer:
                 if size > 0:
                     table.add_row(cat, self.get_size_format(size))
                     found_any = True
-        
+
         if found_any:
             self.console.print(table)
 
@@ -312,7 +316,8 @@ class Organizer:
             try:
                 with open(self.log_path, 'r') as f:
                     history = json.load(f)
-            except: pass
+            except BaseException:
+                pass
         history.append({"timestamp": datetime.now().isoformat(), "moves": moves})
         with open(self.log_path, 'w') as f:
             json.dump(history[-10:], f, indent=4)
@@ -320,7 +325,7 @@ class Organizer:
     def show_insights(self, analysis_type="all"):
         """Analyze storage and show detailed insights."""
         self.console.print("\n[bold blue]>>> ANALYZING STORAGE INSIGHTS...[/bold blue]")
-        
+
         all_files = []
         for p in self.dl_path.rglob('*'):
             if p.is_file() and not p.name.startswith('.') and ".organizer" not in p.parts:
@@ -332,14 +337,15 @@ class Organizer:
                         "suffix": p.suffix.lower() or "no-extension",
                         "top_folder": p.relative_to(self.dl_path).parts[0] if len(p.relative_to(self.dl_path).parts) > 1 else "Root"
                     })
-                except: pass
+                except BaseException:
+                    pass
 
         if not all_files:
             self.console.print("[yellow]No files found to analyze.[/yellow]")
             return
 
         total_size = sum(f['size'] for f in all_files)
-        
+
         # Table 1: General Stats
         if analysis_type in ["all", "summary"]:
             stats_table = Table(title="General Statistics")
@@ -373,7 +379,7 @@ class Organizer:
             for f in all_files:
                 folder_stats[f['top_folder']]["size"] += f['size']
                 folder_stats[f['top_folder']]["count"] += 1
-            
+
             folder_table = Table(title="Storage Distribution by Folder")
             folder_table.add_column("Folder", style="cyan")
             folder_table.add_column("Files", justify="right")
@@ -396,7 +402,7 @@ class Organizer:
             for f in all_files:
                 type_stats[f['suffix']]["size"] += f['size']
                 type_stats[f['suffix']]["count"] += 1
-            
+
             type_table = Table(title="Storage Distribution by File Type")
             type_table.add_column("Extension", style="cyan")
             type_table.add_column("Files", justify="right")
@@ -413,13 +419,13 @@ class Organizer:
     def archive_old_files(self, days=30):
         """Move files older than X days to an Archive folder."""
         self.console.print(f"\n[bold blue]>>> SCANNING FOR FILES OLDER THAN {days} DAYS...[/bold blue]")
-        
+
         archive_path = self.dl_path / "Archive"
         now = datetime.now().timestamp()
         seconds_threshold = days * 24 * 60 * 60
-        
+
         files_to_archive = []
-        # We only archive files in the root downloads folder or categorized folders, 
+        # We only archive files in the root downloads folder or categorized folders,
         # but NOT files already in Archive or history.
         for p in self.dl_path.rglob('*'):
             if p.is_file() and not p.name.startswith('.') and "Archive" not in p.parts and ".organizer" not in p.parts:
@@ -427,7 +433,8 @@ class Organizer:
                     file_age = now - p.stat().st_mtime
                     if file_age > seconds_threshold:
                         files_to_archive.append(p)
-                except: pass
+                except BaseException:
+                    pass
 
         if not files_to_archive:
             self.console.print(f"[yellow]No files older than {days} days found.[/yellow]")
@@ -444,10 +451,10 @@ class Organizer:
                 rel_path = f.relative_to(self.dl_path)
                 dest = archive_path / rel_path
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                
+
                 if dest.exists():
                     dest = dest.parent / f"{f.stem}_{int(datetime.now().timestamp())}{f.suffix}"
-                
+
                 shutil.move(str(f), str(dest))
                 session_moves.append({
                     "original_name": str(rel_path),
@@ -465,30 +472,30 @@ class Organizer:
         """Show the current state of the Downloads folder."""
         ignored = self.config.get("ignored_names", [])
         ignored_prefixes = self.config.get("ignored_prefixes", [])
-        
+
         # Files in the root that need organizing
         pending_files = [
-            f for f in self.dl_path.iterdir() 
-            if f.is_file() and f.name not in ignored 
+            f for f in self.dl_path.iterdir()
+            if f.is_file() and f.name not in ignored
             and not any(f.name.lower().startswith(p) for p in ignored_prefixes)
             and not f.name.startswith('.')
         ]
 
         self.console.print("\n[bold cyan]>>> DOWNLOADS STATUS[/bold cyan]")
-        
+
         if not pending_files:
             self.console.print("[green]Your Downloads folder is clean. Everything is organized![/green]")
         else:
             total_pending_size = sum(f.stat().st_size for f in pending_files)
             self.console.print(f"[yellow]Found {len(pending_files)} files ({self.get_size_format(total_pending_size)}) in root folder.[/yellow]")
-            
+
             # Show top 5 pending files
             for f in sorted(pending_files, key=lambda x: x.stat().st_size, reverse=True)[:5]:
                 self.console.print(f"  [dim]• {f.name} ({self.get_size_format(f.stat().st_size)})[/dim]")
-            
+
             if len(pending_files) > 5:
-                self.console.print(f"  [dim]... and {len(pending_files)-5} more.[/dim]")
-            
+                self.console.print(f"  [dim]... and {len(pending_files) - 5} more.[/dim]")
+
             self.console.print("\n[dim]Run 'organize' or select option 1 to sort them.[/dim]")
 
         # Show last session summary if exists
@@ -500,4 +507,5 @@ class Organizer:
                         last = history[-1]
                         self.console.print(f"\n[bold]Last session:[/bold] {last['timestamp'][:16].replace('T', ' ')}")
                         self.console.print(f"[dim]Moved {len(last['moves'])} files.[/dim]")
-            except: pass
+            except BaseException:
+                pass
